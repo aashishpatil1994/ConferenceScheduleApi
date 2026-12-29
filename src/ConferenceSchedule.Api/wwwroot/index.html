@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conference Schedule</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --fav: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 2rem 1.5rem;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.75rem;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    label {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    select {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.95rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--card);
+      color: var(--text);
+      min-width: 180px;
+    }
+    .status-bar {
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .sessions-grid {
+      display: grid;
+      gap: 1rem;
+    }
+    .session-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .session-title {
+      margin: 0 0 0.4rem 0;
+      font-size: 1.15rem;
+    }
+    .session-meta {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin: 0.2rem 0;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 0.8rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 9999px;
+      margin-right: 0.5rem;
+    }
+    .fav-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 6px;
+      padding: 0.45rem 0.75rem;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .fav-btn.active {
+      border-color: var(--fav);
+      background: #fef3c7;
+      color: #92400e;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Conference Schedule 2026</h1>
+      </div>
+      <div class="controls">
+        <label for="trackFilter">Filter by Track:</label>
+        <select id="trackFilter">
+          <option value="">All Tracks</option>
+        </select>
+      </div>
+    </header>
+
+    <div id="statusBar" class="status-bar">Loading sessions...</div>
+    <div id="sessionsList" class="sessions-grid"></div>
+  </div>
+
+  <script>
+    const trackSelect = document.getElementById('trackFilter');
+    const sessionsList = document.getElementById('sessionsList');
+    const statusBar = document.getElementById('statusBar');
+
+    async function loadTracks() {
+      const res = await fetch('/tracks');
+      const tracks = await res.json();
+      tracks.forEach(track => {
+        const opt = document.createElement('option');
+        opt.value = track;
+        opt.textContent = track;
+        trackSelect.appendChild(opt);
+      });
+    }
+
+    function formatTimeRange(startIso, endIso) {
+      const start = new Date(startIso);
+      const end = new Date(endIso);
+      const fmt = new Intl.DateTimeFormat('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'UTC'
+      });
+      return `${fmt.format(start)} - ${fmt.format(end)} UTC`;
+    }
+
+    async function loadSessions(track = '') {
+      const url = track ? `/sessions?track=${encodeURIComponent(track)}` : '/sessions';
+      const res = await fetch(url);
+      const sessions = await res.json();
+
+      statusBar.textContent = track
+        ? `Showing ${sessions.length} session(s) in track "${track}"`
+        : `Showing all ${sessions.length} sessions`;
+
+      sessionsList.innerHTML = '';
+
+      sessions.forEach(s => {
+        const card = document.createElement('article');
+        card.className = 'session-card';
+        card.dataset.track = s.track;
+
+        const info = document.createElement('div');
+        info.innerHTML = `
+          <h2 class="session-title">${s.title}</h2>
+          <p class="session-meta">
+            <span class="badge">${s.track}</span>
+            <strong>Speaker:</strong> ${s.speaker} &bull; <strong>Room:</strong> ${s.room}
+          </p>
+          <p class="session-meta">${formatTimeRange(s.startTime, s.endTime)}</p>
+        `;
+
+        const favBtn = document.createElement('button');
+        favBtn.className = 'fav-btn' + (s.isFavorite ? ' active' : '');
+        favBtn.textContent = s.isFavorite ? '★ Favorited' : '☆ Favorite';
+        favBtn.addEventListener('click', async () => {
+          const method = s.isFavorite ? 'DELETE' : 'POST';
+          await fetch(`/sessions/${s.id}/favorite`, { method });
+          await loadSessions(trackSelect.value);
+        });
+
+        card.appendChild(info);
+        card.appendChild(favBtn);
+        sessionsList.appendChild(card);
+      });
+    }
+
+    trackSelect.addEventListener('change', () => {
+      loadSessions(trackSelect.value);
+    });
+
+    (async function init() {
+      await loadTracks();
+      const params = new URLSearchParams(window.location.search);
+      const initialTrack = params.get('track') || '';
+      if (initialTrack) {
+        trackSelect.value = initialTrack;
+      }
+      await loadSessions(trackSelect.value);
+    })();
+  </script>
+</body>
+</html>
